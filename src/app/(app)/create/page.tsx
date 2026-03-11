@@ -15,13 +15,22 @@ function CreatePageInner() {
   const [personas, setPersonas] = useState<any[]>([])
   const [selectedPersona, setSelectedPersona] = useState<string>('')
   const [rewrittenCaption, setRewrittenCaption] = useState('')
+  const [generatedContentId, setGeneratedContentId] = useState<string | null>(null)
   const [imagePrompt, setImagePrompt] = useState('')
   const [generatedImages, setGeneratedImages] = useState<any[]>([])
   const [rewriting, setRewriting] = useState(false)
   const [generating, setGenerating] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
 
   useEffect(() => {
+    // Clear state when post changes
+    setRewrittenCaption('')
+    setGeneratedContentId(null)
+    setImagePrompt('')
+    setGeneratedImages([])
+    setError('')
+
     async function load() {
       const { data: personaData } = await supabase
         .from('personas')
@@ -39,6 +48,8 @@ function CreatePageInner() {
           .eq('id', postId)
           .single()
         setScrapedPost(post)
+      } else {
+        setScrapedPost(null)
       }
       setLoading(false)
     }
@@ -48,6 +59,7 @@ function CreatePageInner() {
   const handleRewrite = async () => {
     if (!scrapedPost || !selectedPersona) return
     setRewriting(true)
+    setError('')
     try {
       const res = await fetch('/api/iris/rewrite', {
         method: 'POST',
@@ -58,11 +70,15 @@ function CreatePageInner() {
         }),
       })
       const data = await res.json()
-      if (data.success) {
+      if (!res.ok) {
+        setError(data.error || '重写失败')
+      } else if (data.success) {
         setRewrittenCaption(data.rewritten_caption)
+        setGeneratedContentId(data.generated_content_id)
       }
     } catch (err) {
       console.error('Rewrite failed:', err)
+      setError('重写失败，请重试')
     }
     setRewriting(false)
   }
@@ -70,23 +86,28 @@ function CreatePageInner() {
   const handleGenerateImages = async () => {
     if (!rewrittenCaption) return
     setGenerating(true)
+    setError('')
     try {
       const res = await fetch('/api/muse/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          caption: rewrittenCaption.substring(0, 100),
+          caption: rewrittenCaption,
           template_key: 'bold-text-dark',
+          generated_content_id: generatedContentId,
           variants: 3,
         }),
       })
       const data = await res.json()
-      if (data.success) {
+      if (!res.ok) {
+        setError(data.error || '图片生成失败')
+      } else if (data.success) {
         setGeneratedImages(data.images || [])
         setImagePrompt(data.prompt_used || '')
       }
     } catch (err) {
       console.error('Image generation failed:', err)
+      setError('图片生成失败，请重试')
     }
     setGenerating(false)
   }
@@ -120,6 +141,12 @@ function CreatePageInner() {
   return (
     <div className="p-4 md:p-6 max-w-7xl mx-auto">
       <h1 className="text-2xl font-bold mb-4">创作工坊</h1>
+
+      {error && (
+        <div className="bg-red-900/20 border border-red-800/50 rounded-lg p-3 mb-4 text-sm text-red-400">
+          {error}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Left: Original scraped post */}

@@ -63,8 +63,12 @@ export default function WatchlistPage() {
     try {
       const res = await fetch('/api/scout/run')
       const data = await res.json()
-      setMessage(`抓取完成: ${data.total_posts} 篇帖子${data.fallback_triggered ? ' (已触发书评)' : ''}`)
-      await loadPages()
+      if (!res.ok) {
+        setMessage(data.error || '抓取失败')
+      } else {
+        setMessage(`抓取完成: ${data.total_posts} 篇帖子${data.fallback_triggered ? ' (已触发书评)' : ''}`)
+        await loadPages()
+      }
     } catch {
       setMessage('抓取失败，请重试')
     }
@@ -83,8 +87,12 @@ export default function WatchlistPage() {
         body: JSON.stringify({ url: scrapeUrl }),
       })
       const data = await res.json()
-      setMessage(`抓取完成: ${data.posts_scraped} 篇帖子`)
-      setScrapeUrl('')
+      if (!res.ok) {
+        setMessage(data.error || '抓取失败')
+      } else {
+        setMessage(`抓取完成: ${data.posts_scraped} 篇帖子`)
+        setScrapeUrl('')
+      }
     } catch {
       setMessage('抓取失败，请重试')
     }

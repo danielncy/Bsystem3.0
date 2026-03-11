@@ -53,14 +53,14 @@ export default function PersonasPage() {
         body: JSON.stringify({ name: newName, sample_posts: posts }),
       })
       const data = await res.json()
-      if (data.success) {
+      if (!res.ok || !data.success) {
+        setMessage(data.error || '创建失败')
+      } else {
         setMessage(`人设 "${newName}" 创建成功！`)
         setNewName('')
         setSamplePosts('')
         setShowCreate(false)
         await loadPersonas()
-      } else {
-        setMessage(data.error || '创建失败')
       }
     } catch {
       setMessage('创建失败，请重试')

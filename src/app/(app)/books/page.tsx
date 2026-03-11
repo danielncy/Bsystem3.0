@@ -35,11 +35,11 @@ export default function BooksPage() {
         body: JSON.stringify({ book_id: bookId }),
       })
       const data = await res.json()
-      if (data.success) {
+      if (!res.ok || !data.success) {
+        setMessage(data.error || '生成失败')
+      } else {
         setMessage('书评生成成功！')
         await loadData()
-      } else {
-        setMessage(data.error || '生成失败')
       }
     } catch {
       setMessage('生成失败，请重试')
