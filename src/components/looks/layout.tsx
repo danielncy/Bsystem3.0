@@ -11,6 +11,10 @@ const NAV_ITEMS = [
   { href: '/watchlist', label: '监控', icon: '📡' },
   { href: '/personas', label: '人设', icon: '🎭' },
   { href: '/books', label: '书单', icon: '📚' },
+  { href: '/loyalty', label: '积分', icon: '🏆' },
+  { href: '/referral', label: '推荐', icon: '🎁' },
+  { href: '/profile', label: '个人', icon: '👤' },
+  { href: '/admin/crm', label: 'CRM', icon: '📊' },
   { href: '/settings', label: '设置', icon: '⚙️' },
 ]
 
@@ -52,7 +56,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       {/* Mobile bottom nav */}
       <nav className="fixed bottom-0 left-0 right-0 md:hidden bg-zinc-900 border-t border-zinc-800 z-50">
         <div className="flex justify-around items-center h-16 px-1">
-          {NAV_ITEMS.slice(0, 5).map((item) => (
+          {NAV_ITEMS.filter(i => ['/', '/dashboard', '/loyalty', '/create', '/referral'].includes(i.href)).map((item) => (
             <Link
               key={item.href}
               href={item.href}

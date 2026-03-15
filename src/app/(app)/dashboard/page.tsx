@@ -141,6 +141,16 @@ export default function DashboardPage() {
           <div className="font-medium text-[18px]">生成书评</div>
           <div className="text-zinc-500 text-sm">Generate book review</div>
         </Link>
+        <Link href="/referral" className="bg-zinc-900 border border-zinc-800 rounded-xl p-4 hover:bg-zinc-800/50 transition-colors">
+          <span className="text-2xl mb-2 block">🎁</span>
+          <div className="font-medium text-[18px]">推荐好友</div>
+          <div className="text-zinc-500 text-sm">Refer a friend</div>
+        </Link>
+        <Link href="/loyalty" className="bg-zinc-900 border border-zinc-800 rounded-xl p-4 hover:bg-zinc-800/50 transition-colors">
+          <span className="text-2xl mb-2 block">🏆</span>
+          <div className="font-medium text-[18px]">会员积分</div>
+          <div className="text-zinc-500 text-sm">Loyalty & rewards</div>
+        </Link>
       </div>
     </div>
   )

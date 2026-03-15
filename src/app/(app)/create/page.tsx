@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { CopyButton } from '@/components/looks/copy-button'
 import { EmptyState } from '@/components/looks/empty-state'
+import { MuseChat } from '@/components/muse/muse-chat'
 import Link from 'next/link'
 
 function CreatePageInner() {
@@ -16,10 +17,7 @@ function CreatePageInner() {
   const [selectedPersona, setSelectedPersona] = useState<string>('')
   const [rewrittenCaption, setRewrittenCaption] = useState('')
   const [generatedContentId, setGeneratedContentId] = useState<string | null>(null)
-  const [imagePrompt, setImagePrompt] = useState('')
-  const [generatedImages, setGeneratedImages] = useState<any[]>([])
   const [rewriting, setRewriting] = useState(false)
-  const [generating, setGenerating] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -27,8 +25,6 @@ function CreatePageInner() {
     // Clear state when post changes
     setRewrittenCaption('')
     setGeneratedContentId(null)
-    setImagePrompt('')
-    setGeneratedImages([])
     setError('')
 
     async function load() {
@@ -81,35 +77,6 @@ function CreatePageInner() {
       setError('重写失败，请重试')
     }
     setRewriting(false)
-  }
-
-  const handleGenerateImages = async () => {
-    if (!rewrittenCaption) return
-    setGenerating(true)
-    setError('')
-    try {
-      const res = await fetch('/api/muse/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          caption: rewrittenCaption,
-          template_key: 'bold-text-dark',
-          generated_content_id: generatedContentId,
-          variants: 3,
-        }),
-      })
-      const data = await res.json()
-      if (!res.ok) {
-        setError(data.error || '图片生成失败')
-      } else if (data.success) {
-        setGeneratedImages(data.images || [])
-        setImagePrompt(data.prompt_used || '')
-      }
-    } catch (err) {
-      console.error('Image generation failed:', err)
-      setError('图片生成失败，请重试')
-    }
-    setGenerating(false)
   }
 
   if (loading) {
@@ -212,48 +179,8 @@ function CreatePageInner() {
           )}
         </div>
 
-        {/* Right: MUSE image generation */}
-        <div className="bg-zinc-900 rounded-xl border border-zinc-800 p-4">
-          <h2 className="text-sm font-medium text-zinc-400 mb-3 uppercase tracking-wider">MUSE 图片 Image</h2>
-
-          <button
-            onClick={handleGenerateImages}
-            disabled={generating || !rewrittenCaption}
-            className="w-full py-2.5 bg-white text-black rounded-lg font-medium hover:bg-zinc-200 transition-colors disabled:opacity-50 mb-4"
-          >
-            {generating ? '生成中...' : '生成图片 (3张)'}
-          </button>
-
-          {imagePrompt && (
-            <div className="mb-4">
-              <label className="text-xs text-zinc-500 block mb-1">Prompt used</label>
-              <div className="bg-zinc-800 rounded-lg p-2 text-xs text-zinc-400 max-h-24 overflow-y-auto">
-                {imagePrompt}
-              </div>
-              <CopyButton text={imagePrompt} label="复制 Prompt" className="mt-2" />
-            </div>
-          )}
-
-          {generatedImages.length > 0 ? (
-            <div className="space-y-3">
-              {generatedImages.map((img: any, i: number) => (
-                <div key={i} className="rounded-lg overflow-hidden bg-zinc-800">
-                  {img.mime_type?.startsWith('image') ? (
-                    <img src={img.data_url} alt={`Variant ${img.variant}`} className="w-full" />
-                  ) : (
-                    <div className="p-3 text-xs text-zinc-400">
-                      Variant {img.variant} — text prompt generated
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-zinc-500 text-sm text-center py-8">
-              先完成重写，再生成配图
-            </p>
-          )}
-        </div>
+        {/* Right: MUSE image generation (interactive chat) */}
+        <MuseChat caption={rewrittenCaption} generatedContentId={generatedContentId} />
       </div>
     </div>
   )

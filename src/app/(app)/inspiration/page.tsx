@@ -25,27 +25,68 @@ export default function InspirationPage() {
   const [filter, setFilter] = useState<'all' | 'new' | 'used'>('all')
   const [sortBy, setSortBy] = useState<'date' | 'score'>('date')
 
-  useEffect(() => {
-    async function loadPosts() {
-      let query = supabase
-        .from('scraped_posts')
-        .select('*, watchlist_pages(page_name)')
+  // Manual paste form
+  const [showPaste, setShowPaste] = useState(false)
+  const [pasteText, setPasteText] = useState('')
+  const [pasteImage, setPasteImage] = useState('')
+  const [pasteSource, setPasteSource] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState('')
 
-      if (filter === 'new') query = query.eq('status', 'new')
-      if (filter === 'used') query = query.eq('status', 'used')
+  async function loadPosts() {
+    let query = supabase
+      .from('scraped_posts')
+      .select('*, watchlist_pages(page_name)')
 
-      if (sortBy === 'date') {
-        query = query.order('scraped_at', { ascending: false })
-      } else {
-        query = query.order('engagement_score', { ascending: false })
-      }
+    if (filter === 'new') query = query.eq('status', 'new')
+    if (filter === 'used') query = query.eq('status', 'used')
 
-      const { data } = await query.limit(50)
-      setPosts(data || [])
-      setLoading(false)
+    if (sortBy === 'date') {
+      query = query.order('scraped_at', { ascending: false })
+    } else {
+      query = query.order('engagement_score', { ascending: false })
     }
+
+    const { data } = await query.limit(50)
+    setPosts(data || [])
+    setLoading(false)
+  }
+
+  useEffect(() => {
     loadPosts()
   }, [filter, sortBy])
+
+  async function handlePaste() {
+    if (!pasteText && !pasteImage) return
+    setSaving(true)
+    setMessage('')
+    try {
+      const res = await fetch('/api/scout/manual', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: pasteText,
+          image_url: pasteImage || undefined,
+          source_name: pasteSource || undefined,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        setMessage(data.error || '保存失败')
+      } else {
+        setMessage('内容已添加！')
+        setPasteText('')
+        setPasteImage('')
+        setPasteSource('')
+        setShowPaste(false)
+        await loadPosts()
+      }
+    } catch {
+      setMessage('保存失败，请重试')
+    }
+    setSaving(false)
+    setTimeout(() => setMessage(''), 4000)
+  }
 
   if (loading) {
     return (
@@ -57,10 +98,61 @@ export default function InspirationPage() {
 
   return (
     <div className="p-4 md:p-6 max-w-5xl mx-auto">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold">灵感库</h1>
-        <p className="text-zinc-400 text-[18px]">Scraped content browser</p>
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-2xl font-bold">灵感库</h1>
+          <p className="text-zinc-400 text-[18px]">Scraped content browser</p>
+        </div>
+        <button
+          onClick={() => setShowPaste(!showPaste)}
+          className="px-4 py-2 bg-white text-black rounded-lg font-medium hover:bg-zinc-200 transition-colors text-sm"
+        >
+          {showPaste ? '取消' : '粘贴内容'}
+        </button>
       </div>
+
+      {message && (
+        <div className="bg-zinc-800 border border-zinc-700 rounded-lg p-3 mb-4 text-sm text-zinc-300">
+          {message}
+        </div>
+      )}
+
+      {/* Manual paste form */}
+      {showPaste && (
+        <div className="bg-zinc-900 rounded-xl border border-zinc-800 p-4 mb-6">
+          <h2 className="text-sm font-medium text-zinc-400 mb-3 uppercase tracking-wider">粘贴 Facebook 帖子</h2>
+          <div className="space-y-3">
+            <input
+              type="text"
+              value={pasteSource}
+              onChange={(e) => setPasteSource(e.target.value)}
+              placeholder="来源名称 (e.g. Gary Vee)"
+              className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white placeholder-zinc-500"
+            />
+            <textarea
+              value={pasteText}
+              onChange={(e) => setPasteText(e.target.value)}
+              placeholder="粘贴帖子内容..."
+              rows={6}
+              className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white placeholder-zinc-500 resize-none"
+            />
+            <input
+              type="url"
+              value={pasteImage}
+              onChange={(e) => setPasteImage(e.target.value)}
+              placeholder="图片 URL (可选)"
+              className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white placeholder-zinc-500"
+            />
+            <button
+              onClick={handlePaste}
+              disabled={saving || (!pasteText && !pasteImage)}
+              className="w-full py-2.5 bg-white text-black rounded-lg font-medium hover:bg-zinc-200 transition-colors disabled:opacity-50"
+            >
+              {saving ? '保存中...' : '添加到灵感库'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="flex flex-wrap gap-2 mb-6">
@@ -97,11 +189,14 @@ export default function InspirationPage() {
         <EmptyState
           icon="🔍"
           title="还没有抓取到内容"
-          description="去监控页面添加 watchlist，SCOUT 会自动帮你抓取灵感内容。"
+          description="点击右上角「粘贴内容」手动添加，或让 Claude 帮你从 Chrome 提取。"
           action={
-            <Link href="/watchlist" className="px-4 py-2 bg-white text-black rounded-lg font-medium hover:bg-zinc-200 transition-colors">
-              添加监控
-            </Link>
+            <button
+              onClick={() => setShowPaste(true)}
+              className="px-4 py-2 bg-white text-black rounded-lg font-medium hover:bg-zinc-200 transition-colors"
+            >
+              粘贴内容
+            </button>
           }
         />
       ) : (
@@ -124,7 +219,7 @@ export default function InspirationPage() {
               <div className="p-4">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-zinc-400 text-sm">
-                    {post.watchlist_pages?.page_name || 'Unknown'}
+                    {post.watchlist_pages?.page_name || 'Manual'}
                   </span>
                   <span className={`text-xs px-2 py-0.5 rounded-full ${
                     post.status === 'new'
