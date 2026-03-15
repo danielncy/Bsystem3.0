@@ -1,33 +1,9 @@
 import Anthropic from '@anthropic-ai/sdk'
-import { readFileSync } from 'fs'
-import { resolve } from 'path'
 import type { Persona } from '@/types/database'
 
-let _anthropic: Anthropic | null = null
-
-function getAnthropicKey(): string {
-  // process.env may have an empty ANTHROPIC_API_KEY from the shell,
-  // which prevents .env.local from overriding it. Read .env.local directly as fallback.
-  const envKey = process.env['ANTHROPIC_API_KEY']
-  if (envKey && envKey.length > 0) return envKey
-
-  try {
-    const envFile = readFileSync(resolve(process.cwd(), '.env.local'), 'utf-8')
-    const match = envFile.match(/^ANTHROPIC_API_KEY=(.+)$/m)
-    if (match) return match[1].trim()
-  } catch {}
-
-  throw new Error('ANTHROPIC_API_KEY not found in env or .env.local')
-}
-
-function getClient(): Anthropic {
-  if (!_anthropic) {
-    _anthropic = new Anthropic({
-      apiKey: getAnthropicKey(),
-    })
-  }
-  return _anthropic
-}
+const anthropic = new Anthropic({
+  apiKey: process.env.ANTHROPIC_API_KEY!,
+})
 
 const MODEL = 'claude-sonnet-4-20250514'
 
@@ -65,7 +41,7 @@ Rewrite this post in my voice. Keep the core insight but make it mine.
 - Do NOT copy the original — transform it
 - Output ONLY the rewritten post, nothing else`
 
-  const response = await getClient().messages.create({
+  const response = await anthropic.messages.create({
     model: MODEL,
     max_tokens: 1500,
     system: systemPrompt,
@@ -90,7 +66,7 @@ export async function extractVoiceFingerprint(
     .map((post, i) => `---POST ${i + 1}---\n${post}\n---END---`)
     .join('\n\n')
 
-  const response = await getClient().messages.create({
+  const response = await anthropic.messages.create({
     model: MODEL,
     max_tokens: 2000,
     system: `You are IRIS, a writing pattern analyst. You analyse sample posts to extract a voice fingerprint — the DNA of how someone writes.
@@ -172,7 +148,7 @@ Rules:
 - The book should feel like a supporting reference, not the main topic
 - Output ONLY the post, nothing else`
 
-  const response = await getClient().messages.create({
+  const response = await anthropic.messages.create({
     model: MODEL,
     max_tokens: 1500,
     system: systemPrompt,

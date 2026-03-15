@@ -1,18 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase'
-import { buildImagePrompt, extractHook, generateImages, overlayText, type StyleTemplateKey, STYLE_TEMPLATES } from '@/lib/muse/engine'
+import { buildImagePrompt, generateImages, type StyleTemplateKey, STYLE_TEMPLATES } from '@/lib/muse/engine'
 
 export const maxDuration = 120 // Image generation can take time
 
 /**
- * MUSE — Image Generation (Full Pipeline)
+ * MUSE — Image Generation
  * POST /api/muse/generate
- *
- * Pipeline:
- * 1. Extract short hook text (3-6 Chinese chars) from caption
- * 2. Generate background image via Gemini (no text)
- * 3. Overlay hook text onto background via Sharp (perfect Chinese rendering)
- *
  * Body: {
  *   caption: string,              — the rewritten caption text
  *   template_key: string,         — one of the 5 style template keys
@@ -21,6 +15,9 @@ export const maxDuration = 120 // Image generation can take time
  *   generated_content_id?: string — link to generated_content record
  *   variants?: number             — number of variants (default 3)
  * }
+ *
+ * Generates image variants using Gemini.
+ * Returns: generated images as base64 + the prompt used (so Daniel can tweak).
  */
 export async function POST(request: NextRequest) {
   try {
@@ -37,16 +34,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'caption is required' }, { status: 400 })
     }
 
-    const templateKey = (template_key || 'bold-text-dark') as StyleTemplateKey
-
-    // Step 1: Extract short hook text from caption
-    const hook = await extractHook(caption)
-
-    // Step 2: Build prompt and generate background images
+    // Build the prompt
     let prompt: string
     if (custom_prompt) {
       prompt = custom_prompt
     } else {
+      const templateKey = (template_key || 'bold-text-dark') as StyleTemplateKey
       if (!(templateKey in STYLE_TEMPLATES)) {
         return NextResponse.json(
           { error: `Invalid template_key. Valid keys: ${Object.keys(STYLE_TEMPLATES).join(', ')}` },
@@ -56,35 +49,18 @@ export async function POST(request: NextRequest) {
       prompt = buildImagePrompt(templateKey, caption, custom_params)
     }
 
+    // Generate images
     const numVariants = Math.min(Math.max(1, variants), 4)
-    const backgrounds = await generateImages(prompt, numVariants)
+    const images = await generateImages(prompt, numVariants)
 
-    if (backgrounds.length === 0) {
+    if (images.length === 0) {
       return NextResponse.json(
         { error: 'Image generation failed — no images returned from Gemini' },
         { status: 500 }
       )
     }
 
-    // Step 3: Overlay hook text onto each background
-    const textStyle = ['bold-text-dark', 'real-world-text'].includes(templateKey)
-      ? 'light-on-dark' as const
-      : 'dark-on-light' as const
-
-    const finalImages = await Promise.all(
-      backgrounds
-        .filter(bg => bg.mimeType.startsWith('image/'))
-        .map(bg => overlayText(bg.base64, hook, textStyle))
-    )
-
-    if (finalImages.length === 0) {
-      return NextResponse.json(
-        { error: 'Image generation failed — could not overlay text' },
-        { status: 500 }
-      )
-    }
-
-    // If linked to a generated_content record, update it
+    // If linked to a generated_content record, update it with the prompt
     if (generated_content_id) {
       const supabase = createServerClient()
       await supabase
@@ -92,17 +68,17 @@ export async function POST(request: NextRequest) {
         .update({
           image_prompt: prompt,
           style_template: template_key || 'custom',
+          generated_image_url: `data:${images[0].mimeType};base64,${images[0].base64.substring(0, 50)}...`, // Store reference
         })
         .eq('id', generated_content_id)
     }
 
     return NextResponse.json({
       success: true,
-      hook_text: hook,
       prompt_used: prompt,
       template_key: template_key || 'custom',
-      variants_generated: finalImages.length,
-      images: finalImages.map((img, i) => ({
+      variants_generated: images.length,
+      images: images.map((img, i) => ({
         variant: i + 1,
         data_url: `data:${img.mimeType};base64,${img.base64}`,
         mime_type: img.mimeType,
